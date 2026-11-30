@@ -302,6 +302,24 @@ handles `view === 'verify'`: `props.signIn` has the way being asked for and the 
 `actions.verify` and `actions.sendCode` are where its forms post. The default template is the
 example.
 
+## What it costs a site
+
+Measured on sites built from npm with OTW CMS 1.11, once without the plugin and once with it:
+
+| Where                              | Without the plugin | With it, active | The difference                 |
+| ---------------------------------- | ------------------ | --------------- | ------------------------------ |
+| Browser files of the build         | 1,069,242 B        | 1,069,242 B     | None: the same files           |
+| A site page (HTML)                 | 11,579 B           | 11,579 B        | None                           |
+| The sign-in pages (HTML)           | 16,466 B           | 16,466 B        | None                           |
+| Another admin screen (HTML)        | 35,100 B           | 35,853 B        | The menu, 0.15 KB compressed   |
+| Time per request                   | 3.0 to 4.8 ms      | 3.0 to 4.9 ms   | Within 0.1 ms: not measurable  |
+| Code loaded when the server starts |                    | 20 KB           | The settings and the providers |
+| The server's memory at start       | 42.3 MB            | 42.6 MB         | 0.3 MB                         |
+
+The engine (17 KB) loads with the first sign-in, and the admin's screens with the first Profile,
+Edit User or Status page. Signing in runs one more query, to see which ways the person has.
+`<OtpField>`'s script reaches the browser only on a page that uses it.
+
 ## Deleting its data
 
 **Plugins › Delete Data**, while the plugin is inactive, drops its four tables (`otp_methods`,

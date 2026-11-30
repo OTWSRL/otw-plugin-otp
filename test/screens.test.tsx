@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { listWays } from '../src/admin'
+import { listWays } from '../src/admin-screens'
 import { qrPath } from '../src/qr'
 import { TwoStepSection } from '../src/section'
 import { bootOtp, emailedCode } from './fixtures'
@@ -147,7 +147,8 @@ describe('the admin’s screens', () => {
     const { user } = await site.signIn()
     const resolved = await site.kernel.resolveAdminPage(path, {}, user)
     if (resolved.kind !== 'page') throw new Error(`${path} is ${resolved.kind}`)
-    return html(<resolved.Component {...resolved.props} />)
+    // The screen's code comes with its first showing, so its component is awaited, as the app does.
+    return html((await resolved.Component(resolved.props)) as ReactElement)
   }
 
   it('show what’s set up, and what’s missing', async () => {

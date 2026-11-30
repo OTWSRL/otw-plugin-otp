@@ -12,14 +12,12 @@ import { and, count, desc, eq, gt, isNotNull, isNull, lt, ne, or, sql } from 'dr
 import { maskAddress, normalizeAddress, type OtpChannel } from './channels'
 import { backupCodes, challenges, devices, methods } from './schema'
 import { backupCode, cleanBackupCode, numericCode, sameHash, type Keys } from './secrets'
+import { APP, SETUP, SIGN_IN } from './names'
 import { groupSecret, matchTotp, newSecret, otpauthUri } from './totp'
 
-/** The method ids that aren't channels: an authenticator app, and backup codes. */
-export const APP = 'app'
+export { APP, SETUP, SIGN_IN }
+/** The method id of backup codes, which isn't a channel either. */
 export const BACKUP = 'backup'
-/** What the plugin's own codes are for; a form names its own purpose. */
-export const SIGN_IN = 'sign-in'
-export const SETUP = 'setup'
 
 /** How many backup codes a person gets. */
 export const BACKUP_CODES = 10

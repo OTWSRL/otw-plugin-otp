@@ -16,19 +16,9 @@ import {
   type SmsProvider,
   type WhatsAppProvider,
 } from './channels'
-import {
-  APP,
-  createEngine,
-  SETUP,
-  SIGN_IN,
-  type Engine,
-  type NoticeEvent,
-  type Policy,
-  type SentCode,
-} from './engine'
+import type { Engine, NoticeEvent, Policy, SentCode } from './engine'
 import { migrations, TABLES } from './migrations'
-import { createKeys, KEY_ENV, keyProblem } from './secrets'
-import { TwoStepSection } from './section'
+import { APP, KEY_ENV, SETUP, SIGN_IN } from './names'
 import { headersProblem, httpProvider, isHttpUrl, twilioProvider, type TwilioAccount } from './sms'
 import { metaWhatsAppProvider, twilioWhatsAppProvider } from './whatsapp'
 
@@ -217,14 +207,18 @@ const ICON: AdminIcon = `data:image/svg+xml;base64,${Buffer.from(PADLOCK).toStri
 
 /** What `setup()` made, for the plugin's own admin entry. */
 export interface Internals {
-  engine: Engine
+  /**
+   * The engine: everything with codes. Made on its first use (a sign-in that reaches the step, an
+   * OTP screen, a form's code), so a site's pages and its start never load it.
+   */
+  engine(): Promise<Engine>
   policy(): Policy
   /** The SMS provider text messages go through now, or `null`. */
   smsProvider(): SmsProvider | null
   /** The WhatsApp provider codes go through now, or `null`. */
   whatsAppProvider(): WhatsAppProvider | null
   /** Whether app secrets are encrypted, and why a key that is set can't be used. */
-  key: { encrypted: boolean; problem: string | null }
+  key(): Promise<{ encrypted: boolean; problem: string | null }>
 }
 
 const internals = new WeakMap<OtpService, Internals>()
@@ -585,26 +579,37 @@ export default definePlugin({
     channels.add(whatsAppChannel(whatsAppProvider))
 
     const site = () => setting('site.title') || 'My Site'
-    const keys = createKeys(env[KEY_ENV])
-    const engine = createEngine({
-      db: () => cms.db,
-      keys,
-      channels: () => channels.list(),
-      policy,
-      cache: cms.cache,
-      logger: cms.logger,
-      site,
-      checkPassword: (user, password) => cms.auth.checkPassword(user, password),
-      // After the request, and only if what caused it was kept: a job is queued with the
-      // transaction it's queued in.
-      notify: async (userId, event) =>
-        void (await cms.jobs.enqueue('otp.notify', { userId, event })),
-    })
+    // The engine, the code that keeps secrets, the tables and the authenticator-app maths load
+    // with the first thing that needs a code: a sign-in (the step asks who has two-step sign-in
+    // set up), an OTP screen, a form's code. Starting the site and serving its pages load none.
+    let made: Promise<Engine> | undefined
+    const engine = () =>
+      (made ??= Promise.all([import('./engine'), import('./secrets')]).then(
+        ([{ createEngine }, { createKeys }]) =>
+          createEngine({
+            db: () => cms.db,
+            keys: createKeys(env[KEY_ENV]),
+            channels: () => channels.list(),
+            policy,
+            cache: cms.cache,
+            logger: cms.logger,
+            site,
+            checkPassword: (user, password) => cms.auth.checkPassword(user, password),
+            // After the request, and only if what caused it was kept: a job is queued with the
+            // transaction it's queued in.
+            notify: async (userId, event) =>
+              void (await cms.jobs.enqueue('otp.notify', { userId, event })),
+          }),
+        (error: unknown) => {
+          made = undefined
+          throw error
+        },
+      ))
 
     cms.jobs.define('otp.cleanup', {
       label: 'Clear out old sign-in codes',
       everySeconds: DAY_SECONDS,
-      handler: () => engine.cleanup(),
+      handler: async () => (await engine()).cleanup(),
     })
     cms.jobs.define('otp.notify', {
       label: 'Email someone that their two-step sign-in changed',
@@ -626,11 +631,11 @@ export default definePlugin({
 
     // The step itself. Core holds the sign-in, shows the screen and counts wrong codes.
     cms.auth.signInStep({
-      methods: (user, context) => engine.signInMethods(user, context),
-      send: (user, method) => engine.sendSignInCode(user, method),
-      verify: (user, method, code) => engine.verifySignIn(user, method, code),
+      methods: async (user, context) => (await engine()).signInMethods(user, context),
+      send: async (user, method) => (await engine()).sendSignInCode(user, method),
+      verify: async (user, method, code) => (await engine()).verifySignIn(user, method, code),
       rememberDays: () => policy().rememberDays,
-      remember: (user, device, days) => engine.rememberDevice(user, device, days),
+      remember: async (user, device, days) => (await engine()).rememberDevice(user, device, days),
     })
 
     // Codes for any form.
@@ -649,10 +654,10 @@ export default definePlugin({
         if (input.purpose === SIGN_IN || input.purpose === SETUP) {
           throw new ActionError('That purpose is not a form’s.')
         }
-        return engine.send(input)
+        return (await engine()).send(input)
       },
-      check: (id, code) => engine.check(id, code),
-      consume: (id, expected) => engine.consume(id, expected),
+      check: async (id, code) => (await engine()).check(id, code),
+      consume: async (id, expected) => (await engine()).consume(id, expected),
       channels: () =>
         channels.list().map((way) => ({
           id: way.id,
@@ -660,14 +665,17 @@ export default definePlugin({
           kind: way.kind,
           ready: policy().allowed(way.id) && way.ready(),
         })),
-      status: (userId) => engine.statusOf(userId),
+      status: async (userId) => (await engine()).statusOf(userId),
     }
     internals.set(service, {
       engine,
       policy,
       smsProvider,
       whatsAppProvider,
-      key: { encrypted: keys.encrypted, problem: keyProblem(env[KEY_ENV]) },
+      key: async () => {
+        const { createKeys, keyProblem } = await import('./secrets')
+        return { encrypted: createKeys(env[KEY_ENV]).encrypted, problem: keyProblem(env[KEY_ENV]) }
+      },
     })
     cms.services.provide('otp', service)
 
@@ -691,7 +699,7 @@ export default definePlugin({
           return Response.json({ error: 'Codes can’t be asked for that.' }, { status: 400 })
         }
         try {
-          return Response.json(await engine.send({ channel, to: text(body.to), purpose }))
+          return Response.json(await (await engine()).send({ channel, to: text(body.to), purpose }))
         } catch (error) {
           if (error instanceof ActionError) {
             return Response.json({ error: error.message }, { status: 400 })
@@ -706,19 +714,25 @@ export default definePlugin({
       handler: async (request) => {
         const body = await json(request)
         if (!body) return Response.json({ error: 'Send JSON.' }, { status: 415 })
-        return Response.json({ verified: await engine.check(text(body.id), text(body.code)) })
+        return Response.json({
+          verified: await (await engine()).check(text(body.id), text(body.code)),
+        })
       },
     })
 
     // My Account › Two-step sign-in: the same section the admin's Profile shows.
     cms.slots.fill('account.sections', {
-      component: async ({ user }: { user: User }) => (
-        <TwoStepSection
-          overview={await engine.overview(user)}
-          action={(name) => cms.admin.actionUrl(name)}
-          look="site"
-        />
-      ),
+      // The section's code (and the QR code's) comes with the first account page that shows it.
+      component: async ({ user }: { user: User }) => {
+        const [{ TwoStepSection }, codes] = await Promise.all([import('./section'), engine()])
+        return (
+          <TwoStepSection
+            overview={await codes.overview(user)}
+            action={(name) => cms.admin.actionUrl(name)}
+            look="site"
+          />
+        )
+      },
     })
   },
 })

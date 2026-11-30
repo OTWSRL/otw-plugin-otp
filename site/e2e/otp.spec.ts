@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page, type Request } from '@playwright/test'
 import { totp } from '../../src/totp'
 
 // One site, set up by the first test; the rest build on it, in order. The administrator's own
@@ -107,6 +107,29 @@ test('the first visit sets the site up, and OTP says what it can use', async () 
   await expect(row(admin, 'Email')).toContainText('Ready')
   await expect(row(admin, 'Text message')).toContainText('Turned off in Settings')
   await expect(row(admin, 'App secrets')).toContainText('Encrypted with OTP_SECRET_KEY')
+})
+
+// On a screen that isn't its own, OTP is its menu and nothing else: no request to it, none of its
+// markup.
+test('adds only its menu to the admin’s other screens', async () => {
+  const asked: string[] = []
+  const note = (request: Request) => {
+    const { pathname } = new URL(request.url())
+    if (pathname.startsWith('/api/p/otp/')) asked.push(pathname)
+  }
+  admin.on('request', note)
+  for (const path of ['/admin', '/admin/settings']) {
+    await admin.goto(path)
+    await expect(admin.getByRole('heading', { level: 1 })).toBeVisible()
+    await admin.waitForLoadState('networkidle')
+    const html = await (await admin.request.get(path)).text()
+    expect(html).toContain('<li id="menu-otp"')
+    // Its own screens say "Two-step sign-in", name their parts otp-… and post to /api/p/otp/.
+    expect(html.replaceAll('menu-otp', '')).not.toMatch(/two-step|otp-[a-z]|\/api\/p\/otp\//i)
+  }
+  // The page is shared with the tests that follow.
+  admin.off('request', note)
+  expect(asked).toEqual([])
 })
 
 test('settings show a provider’s fields only once it’s chosen, and its test goes through it', async () => {

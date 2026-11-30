@@ -7,12 +7,12 @@ import {
   randomInt,
   timingSafeEqual,
 } from 'node:crypto'
+import { KEY_ENV } from './names'
 
 // What the plugin keeps secret: an app's secret, encrypted when the site has a key, and codes,
 // kept only as hashes.
 
-/** The environment variable that holds the site's key: any long random string. */
-export const KEY_ENV = 'OTP_SECRET_KEY'
+export { KEY_ENV }
 const MIN_KEY_LENGTH = 32
 const SEALED = 'v1.'
 const PLAIN = 'plain.'

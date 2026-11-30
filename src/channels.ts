@@ -1,5 +1,6 @@
 import type { MailApi } from '@otwdesign/sdk'
 import { maskEmail, maskPhone, normalizeEmail, normalizePhone } from './addresses'
+import { SIGN_IN } from './names'
 
 /** A code on its way to someone, for a channel to word and send. */
 export interface OtpMessage {
@@ -65,8 +66,6 @@ export function normalizeAddress(kind: OtpChannel['kind'], address: string): str
 export function maskAddress(kind: OtpChannel['kind'], address: string): string {
   return kind === 'email' ? maskEmail(address) : maskPhone(address)
 }
-
-const SIGN_IN = 'sign-in'
 
 /** The text of a code's message: short, the code first, as phones show the start of one. */
 export function messageText({ code, minutes, site }: OtpMessage): string {

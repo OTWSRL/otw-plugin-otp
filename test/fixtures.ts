@@ -81,6 +81,7 @@ export async function bootOtp(options: BootOptions = {}) {
   open.push(harness)
 
   const service = () => harness.kernel.service('otp')
+  const engine = await internalsOf(service()).engine()
   const flashOf = (response: Response) => {
     const url = new URL(response.headers.get('location') ?? '', 'http://cms.test')
     return {
@@ -99,9 +100,8 @@ export async function bootOtp(options: BootOptions = {}) {
     get otp() {
       return service()
     },
-    get engine() {
-      return internalsOf(service()).engine
-    },
+    /** The site's engine, made already: the tests call it as the plugin does after its first use. */
+    engine,
     /** A user with a password, and a session to post their forms with. */
     async person(email: string, role = 'administrator') {
       const user = await harness.kernel.auth.createUser({ email, role, password: TEST_PASSWORD })
