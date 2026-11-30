@@ -1,5 +1,5 @@
 import { FormButton, FormField, FormTable, Notice } from '@otwdesign/admin-ui'
-import { ActionError, type PluginContext, type User } from '@otwdesign/sdk'
+import { ActionError, ForbiddenError, type PluginContext, type User } from '@otwdesign/sdk'
 import { normalizePhone } from './addresses'
 import { internalsOf } from './index'
 import { APP, KEY_ENV, type OwnAction } from './names'
@@ -131,9 +131,11 @@ export async function bind(cms: PluginContext) {
       )
     },
 
-    resetUser: async (form: FormData) => {
+    resetUser: async (form: FormData, by: User) => {
       const target = await cms.users.get(field(form, 'user'))
       if (!target) throw new ActionError('That user no longer exists.')
+      // The form is only shown to someone who may change this user; the post is held to the same.
+      if (!cms.auth.can(by, 'core.edit_user', target)) throw new ForbiddenError()
       await engine.reset(target.id)
       return { notice: `Two-step sign-in was reset for ${target.name || target.email}.` }
     },

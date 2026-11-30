@@ -237,7 +237,7 @@ export default definePlugin({
   description:
     'Two-step sign-in with an authenticator app, email or text message, and one-time codes for any form.',
   icon: ICON,
-  requires: { core: '^1.8.0' },
+  requires: { core: '^1.13.0' },
   migrations,
   settings: {
     'otp.required_roles': {

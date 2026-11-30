@@ -19,7 +19,7 @@ through Twilio or any SMS service of your own, or over WhatsApp.
 npx cms plugin add @otwdesign/plugin-otp
 ```
 
-or from the admin, **Plugins › Add Plugin**. It needs OTW CMS 1.8 or later. Activate **OTP** on
+or from the admin, **Plugins › Add Plugin**. It needs OTW CMS 1.13 or later. Activate **OTP** on
 the Plugins screen. Codes by email need a mail plugin, such as
 [Mailer](https://github.com/OTWSRL/otw-mailer).
 

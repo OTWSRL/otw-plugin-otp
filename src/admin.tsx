@@ -49,15 +49,17 @@ export default defineAdmin(otp, (cms) => {
   // ── Someone else's: Edit User ────────────────────────────────────────────────
 
   cms.slots.fill('admin.user', {
-    // Checked here, so someone who may not manage users never loads the screens for it.
+    // Checked here, so someone who may not change this user never loads the screens for it.
+    // `core.edit_user` asks for more than managing users: a role that covers the other's, so a
+    // user manager below an administrator can't take the second step off an administrator.
     component: async ({ user, target }) =>
-      cms.auth.can(user, 'core.manage_users') ? (await screens()).userSection(target) : null,
+      cms.auth.can(user, 'core.edit_user', target) ? (await screens()).userSection(target) : null,
   })
 
   cms.admin.action({
     name: 'reset-user',
     capability: 'core.manage_users',
-    handler: async ({ form }) => (await screens()).resetUser(form),
+    handler: async ({ form, user }) => (await screens()).resetUser(form, user),
   })
 
   // ── Status and settings ──────────────────────────────────────────────────────

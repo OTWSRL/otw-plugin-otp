@@ -1,3 +1,4 @@
+import { definePlugin } from '@otwdesign/sdk'
 import { TEST_PASSWORD } from '@otwdesign/testing'
 import { describe, expect, it } from 'vitest'
 import otp, { noticeText } from '../src/index'
@@ -219,6 +220,31 @@ describe('an administrator', () => {
     expect((await site.otp.status(ada.user.id)).methods).toEqual(['app'])
     const missing = await site.act(ada.cookie, 'reset-user', { user: 'nobody' })
     expect(missing.flash?.message).toBe('That user no longer exists.')
+  })
+
+  it('can’t be undone from below: a user manager resets only those their role covers', async () => {
+    // What a shop plugin does for its managers: a role below administrator that manages users.
+    const shop = definePlugin({
+      id: 'shop',
+      version: '1.0.0',
+      setup: (cms) => cms.auth.grant('editor', ['core.manage_users']),
+    })
+    const site = await bootOtp({ plugins: [shop] })
+    const ada = await site.person('ada@cms.test')
+    const eve = await site.person('eve@cms.test', 'editor')
+    const cal = await site.person('cal@cms.test', 'author')
+    await site.withApp(ada)
+    await site.withApp(cal)
+    // Resetting an administrator's would leave their account behind a password alone.
+    const refused = await site.act(eve.cookie, 'reset-user', { user: ada.user.id })
+    expect(refused.status).toBe(403)
+    expect((await site.otp.status(ada.user.id)).methods).toEqual(['app'])
+    const [Section] = site.kernel.slot('admin.user')
+    expect(await Section!({ user: eve.user, target: ada.user })).toBeNull()
+    // Someone within their own role is theirs to help.
+    const done = await site.act(eve.cookie, 'reset-user', { user: cal.user.id })
+    expect(done.flash?.message).toBe('Two-step sign-in was reset for cal@cms.test.')
+    expect(await Section!({ user: eve.user, target: cal.user })).not.toBeNull()
   })
 
   it('can let everyone in with OTP_DISABLED, when no one can get a code', async () => {
